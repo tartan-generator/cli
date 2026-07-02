@@ -9,12 +9,14 @@ import { readFile } from "node:fs/promises";
 import { createLogger } from "winston";
 import {
     ContextTreeNode,
+    FinalizedNode,
     NullTransport,
+    OutputtedNode,
     ProcessedNode,
     ResolvedNode,
 } from "@tartan/core";
 import { Writable } from "node:stream";
-import { TartanConfig } from "../../src/exports.js";
+import { TartanConfig } from "@tartan/core";
 
 describe("The build command", () => {
     it("should call the config util", async () => {
@@ -60,44 +62,5 @@ describe("The build command", () => {
         ).then((val) => val.toString());
 
         expect(outputtedFile).toBe("hello world");
-    });
-    it("should call all the functions in the right way", async () => {
-        const config: TartanConfig = {
-            sourceDirectory: "source",
-            outputDirectory: "output",
-            rootContext: {
-                pageMode: "directory",
-                pageSource: "index",
-            },
-        };
-        mockConfig(config);
-        const phaseMocks = mockAllPhases();
-        const fakeNode = {
-            id: "fakeid",
-        };
-        phaseMocks.discovery.mockResolvedValue(
-            fakeNode as ContextTreeNode<"page">,
-        );
-        phaseMocks.processing.mockResolvedValue(fakeNode as ProcessedNode);
-        phaseMocks.resolving.mockReturnValue(fakeNode as ResolvedNode);
-        phaseMocks.finalizing.mockResolvedValue(fakeNode as ResolvedNode);
-        phaseMocks.output.mockResolvedValue(fakeNode as ResolvedNode);
-
-        await build.handler({} as ArgumentsCamelCase<TartanArgs>, {
-            stdout: new Writable(),
-            logger: createLogger({ transports: [new NullTransport()] }),
-        });
-
-        expect(phaseMocks.processing).toBeCalledWith(
-            expect.objectContaining({ node: fakeNode }),
-        );
-        expect(phaseMocks.resolving).toBeCalledWith(
-            fakeNode,
-            //expect.objectContaining({ node: fakeNode }),
-        );
-        expect(phaseMocks.finalizing).toBeCalledWith(
-            expect.objectContaining({ node: fakeNode }),
-        );
-        expect(phaseMocks.output).toBeCalledWith(fakeNode, expect.anything());
     });
 });

@@ -6,10 +6,13 @@ beforeAll(async () => {
     await fs.mkdir(".tmp", { recursive: true });
 });
 
-export async function makeTempFiles(files: {
-    [key: string]: string;
-}): Promise<string> {
-    const tmpDir: string = path.resolve(await fs.mkdtemp(".tmp/test-"));
+export async function makeTempFiles(
+    files: {
+        [key: string]: string;
+    },
+    tmpDir?: string,
+): Promise<string> {
+    tmpDir = tmpDir ?? path.resolve(await fs.mkdtemp(".tmp/test-"));
 
     await Promise.all(
         Object.entries(files).map(async ([relativePath, contents]) => {

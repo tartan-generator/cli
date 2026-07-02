@@ -9,7 +9,7 @@
     },
 }: let
   version = (builtins.fromJSON (builtins.readFile ./package.json)).version;
-  dependencyHash = "sha256-hQ0D1n0sj8cd5VguuEMT0S31LFiCZzLChmvTvuekvrM=";
+  dependencyHash = "sha256-UcSxUgRItRQElBZGnyq7TMVUyq2bF5017Zh9fr1WT3Q=";
   nodeVersions = ["20" "22" "24"]; # maintained LTS versions
   latestNodeVersion = "nodejs_${pkgs.lib.last nodeVersions}";
   buildOnVersion = nodeVersion:
@@ -49,5 +49,8 @@ in {
     ];
   };
 
-  package = buildOnVersion "24"; # latest LTS node version
+  npmPackage = (buildOnVersion "24").overrideAttrs (old: {
+    dontPatchShebangs = true;
+  });
+  nixPackage = buildOnVersion "24";
 }

@@ -38,13 +38,18 @@ export type TartanConfig = Required<
     }
 >;
 
+/**
+ * Given CLI Args, load and fully initialize all the config needed.
+ */
 export async function loadConfig(
     cliArgs: TartanArgs,
     logger: Logger,
 ): Promise<TartanConfig> {
+    // Try to load a config file (defaulting to an empty object)
     const configFile: TartanInput<TartanConfigFile> =
         await loadObject<TartanConfigFile>(cliArgs.config, {}, logger);
 
+    // set source and output directories, giving priority to CLI args over the values in the config file.
     const sourceDirectory: string = path.resolve(
         cliArgs.source ?? configFile.value.sourceDirectory ?? "src",
     );
@@ -60,32 +65,39 @@ export async function loadConfig(
     };
     let contextFile: TartanInput<TartanContextFile>;
     if (cliArgs.rootContext) {
+        // load from the file provided in CLI args, if one exists
         contextFile = await loadObject<TartanContextFile>(
             cliArgs.rootContext,
             {},
             logger,
         );
     } else if (typeof configFile.value.rootContext === "string") {
+        // load from the file specified in the config file, if it's a path rather than an actual object
         contextFile = await loadObject<TartanContextFile>(
             configFile.value.rootContext,
             {},
             logger,
         );
     } else {
-        contextFile = {
-            value: configFile.value.rootContext ?? {},
-            url: configFile.url,
-        };
+        // just use the raw object provided in the config file
+        contextFile = new TartanInput(
+            configFile.value.rootContext ?? {},
+            configFile.url,
+            "",
+            "default",
+        );
     }
 
+    // initialize the context, wherever it's from
     const initializedContext: PartialTartanContext = await initializeContext(
         {
             "~source-directory": sourceDirectory,
         },
         contextFile,
         logger,
-    ).then((val) => val.value);
+    );
 
+    // merge with the base context
     const rootContext: FullTartanContext = {
         ...baseContext,
         ...initializedContext,

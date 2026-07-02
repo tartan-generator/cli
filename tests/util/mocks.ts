@@ -1,5 +1,5 @@
 import { afterEach, Mock, vi } from "vitest";
-import { TartanConfig } from "../../src/exports.js";
+
 import * as config from "../../src/util/config.js";
 import * as tartan from "@tartan/core";
 
@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 export function mockConfig(
-    mockValue: TartanConfig,
+    mockValue: tartan.TartanConfig,
 ): Mock<typeof config.loadConfig> {
     return vi.spyOn(config, "loadConfig").mockResolvedValue(mockValue);
 }

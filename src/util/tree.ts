@@ -24,7 +24,7 @@ function getStringsForNode<T>(
     children.forEach((child, i) => {
         const last: boolean = i === children.length - 1;
 
-        values.push((last ? "└──" : "├──") + child[0]);
+        values.push((last ? "└── " : "├── ") + child[0]);
         values.push(
             ...child.slice(1).map((val) => (last ? "    " : "│   ") + val),
         );

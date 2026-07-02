@@ -12,7 +12,7 @@ await rm("dist", { recursive: true, force: true });
 await mkdir("dist");
 
 await esbuild.build({
-    entryPoints: ["./src/bin.ts", "./src/exports.ts"],
+    entryPoints: ["./src/bin.ts"],
     bundle: true,
     minify: true,
     sourcemap: true,

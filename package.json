@@ -33,8 +33,9 @@
         "start": "node ./build/index.js && chmod +x ./dist/bin.js && ./dist/bin.js"
     },
     "dependencies": {
-        "@tartan/core": "^0.8.0",
+        "@tartan/core": "^0.10.1",
         "@types/yargs": "^17.0.35",
+        "pretty-bytes": "^7.1.0",
         "winston": "^3.19.0",
         "yargs": "^18.0.0"
     },
