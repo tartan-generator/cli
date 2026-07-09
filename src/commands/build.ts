@@ -6,8 +6,7 @@ import {
     formatError,
 } from "../util/outputs.js";
 import { inspect } from "node:util";
-import { build, BuildResult, TartanConfig } from "@tartan/core";
-import { transports } from "winston";
+import { build, BuildResult, NullTransport, TartanConfig } from "@tartan/core";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -17,12 +16,10 @@ export default <TestableCommandModule<{}, TartanArgs>>{
     handler: async (args, output) => {
         const { logger, stdout } = useOutput(output);
         const config: TartanConfig = await loadConfig(args, logger);
-        console.log(args);
-        console.log(config);
         logger.debug(`using config\n${inspect(config, { colors: true })}`);
         try {
             const result: BuildResult = await build(config, [
-                new transports.Console(),
+                new NullTransport(),
             ]);
 
             await writeFile(
