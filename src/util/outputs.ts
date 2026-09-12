@@ -1,6 +1,7 @@
 import { Writable } from "node:stream";
 import { inspect } from "node:util";
-import { createLogger, format, Logger, transports } from "winston";
+import { Logger, pino } from "pino";
+import PinoPretty from "pino-pretty";
 import { CommandModule } from "yargs";
 
 export type TestableOutput = {
@@ -26,13 +27,25 @@ export function formatError(err: Error): string {
     return inspect(err, { colors: true }).replace(/^Error: /, "");
 }
 
-export function useOutput(output: TestableOutput | undefined): TestableOutput {
+export function useOutput(
+    output: TestableOutput | undefined,
+    verbosity?: number,
+): TestableOutput {
     return (
         output ?? {
-            logger: createLogger({
-                format: format.combine(format.cli()),
-                transports: [new transports.Console()],
-            }),
+            logger: pino(
+                {
+                    level: ["info", "debug", "trace"][
+                        Math.min(verbosity ?? 0, 2)
+                    ],
+                    base: undefined,
+                },
+                PinoPretty({
+                    colorize: true,
+                    translateTime: "SYS:HH:MM:ss",
+                    ignore: "pid,hostname",
+                }),
+            ),
             stdout: process.stdout,
         }
     );

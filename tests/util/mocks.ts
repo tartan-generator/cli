@@ -1,7 +1,14 @@
 import { afterEach, Mock, vi } from "vitest";
+import { Writable } from "node:stream";
 
 import * as config from "../../src/util/config.js";
 import * as tartan from "@tartan/core";
+
+export const voidStream = new Writable({
+    write(_chunk, _enc, cb) {
+        cb();
+    },
+});
 
 vi.mock("@tartan/core", async (importOriginal) => ({
     ...(await importOriginal()),

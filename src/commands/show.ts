@@ -9,7 +9,6 @@ import { inspect } from "node:util";
 import {
     ContextTreeNode,
     loadContextTreeNode,
-    NullTransport,
     ProcessedNode,
     processNode,
     ResolvedNode,
@@ -20,7 +19,7 @@ import {
     FinalizedNode,
     BuildResult,
 } from "@tartan/core";
-import { createLogger, Logger } from "winston";
+import { Logger } from "pino";
 import { renderTree } from "../util/tree.js";
 import path, { basename } from "node:path";
 import { TartanPhase } from "../util/misc.js";
@@ -58,15 +57,11 @@ export default <TestableCommandModule<{}, TartanArgs & ShowCommandArgs>>{
         });
     },
     handler: async (args, output) => {
-        const { logger, stdout } = useOutput(output);
+        const { logger, stdout } = useOutput(output, args.verbose);
         const config: TartanConfig = await loadConfig(args, logger);
-        logger.debug(`using config\n${inspect(config, { colors: true })}`);
+        logger.debug(`using config\n${inspect(config)}`);
 
         try {
-            const baseLogger = createLogger({
-                transports: [new NullTransport()], // supress core logs by default
-            });
-
             // check if there's a tree in existence
             let buildResult: BuildResult;
             if (

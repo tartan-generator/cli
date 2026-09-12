@@ -7,8 +7,9 @@ import {
     TartanInput,
 } from "@tartan/core";
 import { TartanArgs } from "../program.js";
-import { Logger } from "winston";
+import { Logger } from "pino";
 import path from "node:path";
+import { inspect } from "node:util";
 
 export type TartanConfigFile = {
     /**
@@ -48,11 +49,22 @@ export async function loadConfig(
     // Try to load a config file (defaulting to an empty object)
     const configFile: TartanInput<TartanConfigFile> =
         await loadObject<TartanConfigFile>(cliArgs.config, {}, logger);
+    logger.debug(`loaded config file\n${inspect(configFile.value)}`);
 
     // set source and output directories, giving priority to CLI args over the values in the config file.
-    const sourceDirectory: string = path.resolve(
-        cliArgs.source ?? configFile.value.sourceDirectory ?? "src",
-    );
+    let sourceDirectory: string;
+    if (cliArgs.source) {
+        sourceDirectory = path.resolve(cliArgs.source);
+        logger.debug(`using source dir "${cliArgs.source}" from CLI arguments`);
+    } else if (configFile.value.sourceDirectory) {
+        sourceDirectory = path.resolve(configFile.value.sourceDirectory);
+        logger.debug(
+            `using source dir "${configFile.value.sourceDirectory}" from config file`,
+        );
+    } else {
+        sourceDirectory = "src";
+        logger.debug(`using source dir "src" (the default)`);
+    }
     const outputDirectory: string = path.resolve(
         cliArgs.output ?? configFile.value.outputDirectory ?? "dist",
     );
@@ -103,9 +115,10 @@ export async function loadConfig(
         ...initializedContext,
     } as FullTartanContext; // I'll make guarantees later
 
-    return {
+    const processedConfig: TartanConfig = {
         sourceDirectory,
         outputDirectory,
         rootContext,
     };
+    return processedConfig;
 }

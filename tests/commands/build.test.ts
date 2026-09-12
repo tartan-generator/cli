@@ -1,22 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { mockAllPhases, mockConfig } from "../util/mocks.js";
+import { mockAllPhases, mockConfig, voidStream } from "../util/mocks.js";
 import { makeTempFiles } from "../util/fs.js";
 import path from "node:path";
 import build from "../../src/commands/build.js";
 import { ArgumentsCamelCase } from "yargs";
 import { TartanArgs } from "../../src/program.js";
 import { readFile } from "node:fs/promises";
-import { createLogger } from "winston";
-import {
-    ContextTreeNode,
-    FinalizedNode,
-    NullTransport,
-    OutputtedNode,
-    ProcessedNode,
-    ResolvedNode,
-} from "@tartan/core";
-import { Writable } from "node:stream";
-import { TartanConfig } from "@tartan/core";
+import pino from "pino";
 
 describe("The build command", () => {
     it("should call the config util", async () => {
@@ -35,7 +25,10 @@ describe("The build command", () => {
             mock.mockResolvedValue("waow");
         }
 
-        await build.handler({} as ArgumentsCamelCase<TartanArgs>);
+        await build.handler({} as ArgumentsCamelCase<TartanArgs>, {
+            stdout: voidStream,
+            logger: pino(voidStream),
+        });
 
         expect(configSpy).toHaveBeenCalledOnce();
     });
@@ -53,8 +46,8 @@ describe("The build command", () => {
         });
 
         await build.handler({} as ArgumentsCamelCase<TartanArgs>, {
-            stdout: new Writable(),
-            logger: createLogger({ transports: [new NullTransport()] }),
+            stdout: voidStream,
+            logger: pino(voidStream),
         });
 
         const outputtedFile: string = await readFile(

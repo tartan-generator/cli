@@ -9,6 +9,7 @@ export type TartanArgs = {
     source?: string;
     output?: string;
     rootContext?: string;
+    verbose: number;
 };
 
 export function createTartan(version?: string) {
@@ -38,6 +39,9 @@ export function createTartan(version?: string) {
                 "context",
                 "An uninitialized context object file to use as the root context.",
             )
+
+            .count("verbose")
+            .alias("verbose", "v")
 
             // commands
             .command(build)

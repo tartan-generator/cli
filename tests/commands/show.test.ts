@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTempFiles } from "../util/fs.js";
-import { NullTransport, TartanContextFile } from "@tartan/core";
+import { TartanContextFile } from "@tartan/core";
 import build from "../../src/commands/build.js";
 import show, {
     PastParticiplePhaseName,
@@ -8,12 +8,12 @@ import show, {
 } from "../../src/commands/show.js";
 import { ArgumentsCamelCase } from "yargs";
 import { TartanArgs } from "../../src/program.js";
-import winston, { createLogger, transports } from "winston";
 import { PassThrough } from "node:stream";
-import { mockConfig } from "../util/mocks.js";
+import { mockConfig, voidStream } from "../util/mocks.js";
 import path from "node:path";
 import { text } from "node:stream/consumers";
 import fs from "fs/promises";
+import pino from "pino";
 
 describe("the show command", () => {
     const fakeDirStructure: { [key: string]: string } = {
@@ -103,19 +103,16 @@ describe("the show command", () => {
         });
         await mock(
             null as unknown as TartanArgs,
-            null as unknown as winston.Logger,
+            null as unknown as pino.Logger,
         );
 
-        const stdout: PassThrough = new PassThrough();
         await build.handler(
             {
                 config: "",
             } as ArgumentsCamelCase<TartanArgs>,
             {
-                logger: createLogger({
-                    transports: [new transports.Console()],
-                }),
-                stdout,
+                logger: pino(voidStream),
+                stdout: voidStream,
             },
         );
     });
@@ -139,9 +136,7 @@ describe("the show command", () => {
                     phase: phase,
                 } as ArgumentsCamelCase<TartanArgs & ShowCommandArgs>,
                 {
-                    logger: createLogger({
-                        transports: [new transports.Console()],
-                    }),
+                    logger: pino(voidStream),
                     stdout,
                 },
             ) as Promise<void>
