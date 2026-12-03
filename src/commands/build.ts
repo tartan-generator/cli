@@ -29,6 +29,10 @@ export default <TestableCommandModule<{}, TartanArgs>>{
         });
         try {
             logger.info(`building source at ${config.sourceDirectory}`);
+            await writeFile(
+                path.join(config.outputDirectory, "buildstatus"),
+                "ongoing",
+            );
             const buildLogsPath: string = path.join(
                 config.outputDirectory,
                 "buildlogs",
@@ -55,8 +59,16 @@ export default <TestableCommandModule<{}, TartanArgs>>{
             );
             logger.info(`writing build info to ${buildInfoPath}`);
             await writeFile(buildInfoPath, JSON.stringify(result));
+            await writeFile(
+                path.join(config.outputDirectory, "buildstatus"),
+                "completed",
+            );
         } catch (err: any) {
             logger.error(formatError(err));
+            await writeFile(
+                path.join(config.outputDirectory, "buildstatus"),
+                "failed",
+            );
         }
     },
 };

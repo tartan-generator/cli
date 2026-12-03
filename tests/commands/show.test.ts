@@ -2,10 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeTempFiles } from "../util/fs.js";
 import { TartanContextFile } from "@tartan/core";
 import build from "../../src/commands/build.js";
-import show, {
-    PastParticiplePhaseName,
-    ShowCommandArgs,
-} from "../../src/commands/show.js";
+import show, { ShowCommandArgs } from "../../src/commands/show.js";
 import { ArgumentsCamelCase } from "yargs";
 import { TartanArgs } from "../../src/program.js";
 import { PassThrough } from "node:stream";
@@ -14,6 +11,7 @@ import path from "node:path";
 import { text } from "node:stream/consumers";
 import fs from "fs/promises";
 import pino from "pino";
+import { CompletedPhaseName, PhaseName } from "../../src/util/misc.js";
 
 describe("the show command", () => {
     const fakeDirStructure: { [key: string]: string } = {
@@ -128,7 +126,7 @@ describe("the show command", () => {
         });
     });
 
-    async function getOutput(tmpDir: string, phase: PastParticiplePhaseName) {
+    async function getOutput(tmpDir: string, phase: CompletedPhaseName) {
         const stdout: PassThrough = new PassThrough();
         (
             show.handler(
@@ -146,9 +144,30 @@ describe("the show command", () => {
         return output;
     }
 
+    it("should show general build stats when no phase specified", async () => {
+        const expected: string = `
+\x1b[32mSuccessfull Build\x1b[0m
+
+source at ${path.relative("", path.join(tmpDir, "src"))}
+output at ${path.relative("", path.join(tmpDir, "dist"))}
+
+9 nodes
+ - 2 pages
+ - 4 assets
+   - 1 derived
+ - 1 handoff
+ - 2 containers
+        `;
+    });
+
     it("should render the tree correctly (after discovery)", async () => {
         const expected: string = `
-Showing context tree at [${path.relative("", path.join(tmpDir, "src"))}] after discovery:
+\x1b[32mSuccessfull Build\x1b[0m
+
+source at ${path.relative("", path.join(tmpDir, "src"))}
+output at ${path.relative("", path.join(tmpDir, "dist"))}
+
+context tree after discovery phase:
 
 [root] (page)
 ├── assets (container)
@@ -166,7 +185,12 @@ Showing context tree at [${path.relative("", path.join(tmpDir, "src"))}] after d
 
     it("should render the tree correctly (after processing)", async () => {
         const expected: string = `
-Showing context tree at [${path.relative("", path.join(tmpDir, "src"))}] after processing:
+\x1b[32mSuccessfull Build\x1b[0m
+
+source at ${path.relative("", path.join(tmpDir, "src"))}
+output at ${path.relative("", path.join(tmpDir, "dist"))}
+
+context tree after processing phase:
 
 [root] (page)
 ├── assets (container)
@@ -185,7 +209,12 @@ Showing context tree at [${path.relative("", path.join(tmpDir, "src"))}] after p
     });
     it("should render the tree correctly (after resolving)", async () => {
         const expected: string = `
-Showing context tree at [${path.relative("", path.join(tmpDir, "src"))}] after resolving:
+\x1b[32mSuccessfull Build\x1b[0m
+
+source at ${path.relative("", path.join(tmpDir, "src"))}
+output at ${path.relative("", path.join(tmpDir, "dist"))}
+
+context tree after resolving phase:
 
 [root] (page)
 ├── assets (container)
@@ -204,7 +233,12 @@ Showing context tree at [${path.relative("", path.join(tmpDir, "src"))}] after r
     });
     it("should render the tree correctly (after finalizing)", async () => {
         const expected: string = `
-Showing context tree at [${path.relative("", path.join(tmpDir, "src"))}] after finalizing:
+\x1b[32mSuccessfull Build\x1b[0m
+
+source at ${path.relative("", path.join(tmpDir, "src"))}
+output at ${path.relative("", path.join(tmpDir, "dist"))}
+
+context tree after finalizing phase:
 
 [root] - 11B (page)
 ├── assets (container)
@@ -223,7 +257,12 @@ Showing context tree at [${path.relative("", path.join(tmpDir, "src"))}] after f
     });
     it("should render the tree correctly (after outputting)", async () => {
         const expected: string = `
-Showing context tree at [${path.relative("", path.join(tmpDir, "src"))}] after output:
+\x1b[32mSuccessfull Build\x1b[0m
+
+source at ${path.relative("", path.join(tmpDir, "src"))}
+output at ${path.relative("", path.join(tmpDir, "dist"))}
+
+context tree after output phase:
 
 [root] (directory)
 ├── index.html - 11B (file)

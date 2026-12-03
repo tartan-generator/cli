@@ -9,7 +9,7 @@
     },
 }: let
   version = (builtins.fromJSON (builtins.readFile ./package.json)).version;
-  dependencyHash = "sha256-Dmmcd9/oJcdrrdulGTASYfeq0VyPQMjtcQGcCsjizsE=";
+  dependencyHash = "sha256-eICaLKiVg6mI0C30qbFlI2zzygMHxolRhIYsZGIn5So=";
   nodeVersions = ["20" "22" "24"]; # maintained LTS versions
   latestNodeVersion = "nodejs_${pkgs.lib.last nodeVersions}";
   buildOnVersion = nodeVersion:

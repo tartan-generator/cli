@@ -7,37 +7,22 @@ import {
 } from "../util/outputs.js";
 import { inspect } from "node:util";
 import {
-    ContextTreeNode,
-    loadContextTreeNode,
-    ProcessedNode,
-    processNode,
-    ResolvedNode,
-    resolveNode,
-    finalizeNode,
-    outputNode,
-    OutputtedNode,
-    FinalizedNode,
-    BuildResult,
+    SerializedContextTreeNode,
+    SerializedProcessedNode,
+    SerializedResolvedNode,
+    SerializedOutputtedNode,
+    SerializedFinalizedNode,
+    SerializedBuildResult,
 } from "@tartan/core";
-import { Logger } from "pino";
-import { renderTree } from "../util/tree.js";
-import path, { basename } from "node:path";
-import { TartanPhase } from "../util/misc.js";
+import { getBuildResult } from "../util/tree.js";
+import { renderTree } from "../util/pretty.js";
+import path from "node:path";
+import { CompletedPhaseName, phaseMap, PhaseName } from "../util/misc.js";
 import prettyBytes from "pretty-bytes";
-import fs from "fs/promises";
 
 export type ShowCommandArgs = {
-    phase: PastParticiplePhaseName;
+    phase?: CompletedPhaseName;
 };
-
-const phaseMap = {
-    discovered: "discovery",
-    processed: "processing",
-    resolved: "resolving",
-    finalized: "finalizing",
-    outputted: "output",
-} as const;
-export type PastParticiplePhaseName = keyof typeof phaseMap;
 
 export default <TestableCommandModule<{}, TartanArgs & ShowCommandArgs>>{
     command: "show [phase]",
@@ -45,7 +30,7 @@ export default <TestableCommandModule<{}, TartanArgs & ShowCommandArgs>>{
     builder: (yargs) => {
         yargs.positional("phase", {
             describe: "The phase to show the state of the tree after.",
-            choices: <PastParticiplePhaseName[]>[
+            choices: <CompletedPhaseName[]>[
                 "discovered",
                 "processed",
                 "resolved",
@@ -53,7 +38,6 @@ export default <TestableCommandModule<{}, TartanArgs & ShowCommandArgs>>{
                 "outputted",
             ],
             type: "string",
-            default: "discovered",
         });
     },
     handler: async (args, output) => {
@@ -63,33 +47,157 @@ export default <TestableCommandModule<{}, TartanArgs & ShowCommandArgs>>{
 
         try {
             // check if there's a tree in existence
-            let buildResult: BuildResult;
-            if (
-                await fs
-                    .access(path.join(config.outputDirectory, "buildinfo.json"))
-                    .then(() => true)
-                    .catch(() => false)
-            ) {
-                buildResult = await fs
-                    .readFile(
-                        path.join(config.outputDirectory, "buildinfo.json"),
-                    )
-                    .then((buf) => JSON.parse(buf.toString()));
-            } else {
-                throw `No build found at ${config.outputDirectory}`;
-            }
+            const [buildResult, success] = await getBuildResult(config, logger);
 
-            const tree = buildResult[args.phase];
-            const rendered: string = renderTree(
-                tree,
-                getTransformFuncForPhase(phaseMap[args.phase]),
-            );
+            const RED = "\x1b[31m";
+            const GREEN = "\x1b[32m";
+            const RESET = "\x1b[0m";
 
             stdout.write(
-                `Showing context tree at [${path.normalize(path.relative(".", config.sourceDirectory))}] after ${phaseMap[args.phase]}:\n\n`,
+                `${success ? `${GREEN}Successfull` : `${RED}Failed`} Build${RESET}`,
             );
-            stdout.write(rendered);
+
+            if (!success)
+                stdout.write(
+                    ` (during ${phaseMap[["discovered", "processed", "resolved", "finalized", "outputted"].find((name) => !(name in buildResult)) as keyof typeof phaseMap]} phase)`,
+                );
             stdout.write("\n");
+            stdout.write("\n");
+            //stdout.write("=".repeat(success ? 17 : 12) + "\n");
+            stdout.write(
+                `source at ${path.relative(".", config.sourceDirectory)}\n`,
+            );
+            stdout.write(
+                `output at ${path.relative(".", config.outputDirectory)}\n`,
+            );
+            //stdout.write("\n");
+
+            stdout.write("\n");
+
+            if (!args.phase) {
+                const nodeCounts = buildResult.discovered
+                    ? {
+                          total: 0,
+                          page: 0,
+                          asset: 0,
+                          handoff: 0,
+                          container: 0,
+                      }
+                    : {
+                          total: -1,
+                          page: -1,
+                          asset: -1,
+                          handoff: -1,
+                          container: -1,
+                      };
+                const derivedNodeCounts = buildResult.processed
+                    ? {
+                          total: 0,
+                          page: 0,
+                          asset: 0,
+                          handoff: 0,
+                          container: 0,
+                      }
+                    : {
+                          total: -1,
+                          page: -1,
+                          asset: -1,
+                          handoff: -1,
+                          container: -1,
+                      };
+                const queue: (
+                    | SerializedProcessedNode
+                    | SerializedContextTreeNode
+                )[] = buildResult.processed
+                    ? [buildResult.processed]
+                    : buildResult.discovered
+                      ? [buildResult.discovered]
+                      : [];
+                for (const node of queue) {
+                    let derived = "derived" in node && node.derived ? 1 : 0;
+
+                    nodeCounts.total++;
+                    derivedNodeCounts.total += derived;
+                    if (node.type === "page" || node.type === "page.file") {
+                        nodeCounts.page++;
+                        derivedNodeCounts.page += derived;
+                    } else if (node.type === "asset") {
+                        nodeCounts.asset++;
+                        derivedNodeCounts.asset += derived;
+                    } else if (
+                        node.type === "handoff" ||
+                        node.type === "handoff.file"
+                    ) {
+                        nodeCounts.handoff++;
+                        derivedNodeCounts.handoff += derived;
+                    } else if (node.type === "container") {
+                        nodeCounts.container++;
+                        derivedNodeCounts.container += derived;
+                    }
+
+                    node.children.forEach((child) => queue.push(child));
+                }
+
+                // if both unknown "?", if derived unkown ">=X"
+                const display = renderTree(
+                    {
+                        value: `${nodeCounts.total === -1 ? `${RED}?${RESET}` : derivedNodeCounts.total === -1 ? `${nodeCounts.total}${RED}?${RESET}` : `${nodeCounts.total}`} node${nodeCounts.total != 1 ? "s" : ""}`,
+                        children: (<(keyof typeof nodeCounts)[]>[
+                            "page",
+                            "asset",
+                            "handoff",
+                            "container",
+                        ])
+                            .filter(
+                                (key) =>
+                                    nodeCounts[key] != 0 ||
+                                    derivedNodeCounts[key] != 0,
+                            ) // zero is known amount, negative is unkonwn, so cant be count > 0
+                            .map((key) => ({
+                                value: `${nodeCounts[key] === -1 ? `${RED}?${RESET}` : derivedNodeCounts[key] === -1 ? `${nodeCounts[key] || ""}${RED}?${RESET}` : `${nodeCounts[key]}`} ${key}${nodeCounts[key] != 1 ? "s" : ""}`,
+                                //value: `${nodeCounts[key] === -1 ? RED + "?" + RESET : nodeCounts[key]} ${key}${nodeCounts[key] != 1 ? "s" : ""}`,
+                                children:
+                                    derivedNodeCounts[key] != 0
+                                        ? [
+                                              {
+                                                  value: `${derivedNodeCounts[key] === -1 ? RED + "?" + RESET : derivedNodeCounts[key]} derived`,
+                                                  children: [],
+                                              },
+                                          ]
+                                        : [],
+                            })),
+                    },
+                    undefined,
+                    {
+                        branch: " - ",
+                        lastBranch: " - ",
+                        buffer: "  ",
+                        lastBuffer: "  ",
+                    },
+                ).join("\n");
+                stdout.write(display + "\n");
+            } else {
+                const phase:
+                    | SerializedBuildResult[keyof SerializedBuildResult]
+                    | undefined = buildResult[args.phase];
+
+                if (phase) {
+                    const rendered: string = renderTree(
+                        phase,
+                        getTransformFuncForPhase(phaseMap[args.phase]),
+                    ).join("\n");
+
+                    stdout.write(
+                        `context tree after ${phaseMap[args.phase]} phase:\n\n`,
+                    );
+                    stdout.write(rendered);
+                    stdout.write("\n");
+                } else {
+                    stdout.write(
+                        `${RED}== nothing to show for ${phaseMap[args.phase]} phase ==${RESET}\n`,
+                    );
+                }
+            }
         } catch (err: any) {
             logger.error(formatError(err));
         }
@@ -97,27 +205,33 @@ export default <TestableCommandModule<{}, TartanArgs & ShowCommandArgs>>{
 };
 
 type PhaseResult = {
-    discovery: ContextTreeNode;
-    processing: ProcessedNode;
-    resolving: ResolvedNode;
-    finalizing: FinalizedNode;
-    output: OutputtedNode;
+    discovery: SerializedContextTreeNode;
+    processing: SerializedProcessedNode;
+    resolving: SerializedResolvedNode;
+    finalizing: SerializedFinalizedNode;
+    output: SerializedOutputtedNode;
 };
-function getTransformFuncForPhase<P extends TartanPhase>(
+function getTransformFuncForPhase<P extends PhaseName>(
     phase: P,
 ): (
     node: PhaseResult[P],
     parent?: PhaseResult[P],
 ) => { value: string; children: PhaseResult[P][] } {
     if (phase === "discovery") {
-        return ((node: ContextTreeNode, parent?: ContextTreeNode) => ({
+        return ((
+            node: SerializedContextTreeNode,
+            parent?: SerializedContextTreeNode,
+        ) => ({
             value: `${parent ? path.relative(parent.path, node.path) : "[root]"} (${node.type})`,
             children: node.children.toSorted((a, b) =>
-                basename(a.path) > basename(b.path) ? 1 : -1,
+                path.basename(a.path) > path.basename(b.path) ? 1 : -1,
             ),
         })) as any;
     } else if (phase === "processing") {
-        return ((node: ProcessedNode, parent?: ProcessedNode) => {
+        return ((
+            node: SerializedProcessedNode,
+            parent?: SerializedProcessedNode,
+        ) => {
             let value: string = "";
 
             value += parent ? path.relative(parent.path, node.path) : "[root]";
@@ -130,7 +244,9 @@ function getTransformFuncForPhase<P extends TartanPhase>(
                 value,
                 children: node.children.toSorted((a, b) => {
                     if (a.derived === b.derived) {
-                        return basename(a.path) > basename(b.path) ? 1 : -1;
+                        return path.basename(a.path) > path.basename(b.path)
+                            ? 1
+                            : -1;
                     } else {
                         return a.derived ? -1 : 1; // `a` should come before `b` if it's a derived node
                     }
@@ -138,7 +254,10 @@ function getTransformFuncForPhase<P extends TartanPhase>(
             };
         }) as any;
     } else if (phase === "resolving") {
-        return ((node: ResolvedNode, parent?: ResolvedNode) => {
+        return ((
+            node: SerializedResolvedNode,
+            parent?: SerializedResolvedNode,
+        ) => {
             let value: string = "";
             value += parent
                 ? path.relative(parent.outputPath, node.outputPath)
@@ -150,7 +269,9 @@ function getTransformFuncForPhase<P extends TartanPhase>(
                 value,
                 children: node.children.toSorted((a, b) => {
                     if (a.derived === b.derived) {
-                        return basename(a.path) > basename(b.path) ? 1 : -1;
+                        return path.basename(a.path) > path.basename(b.path)
+                            ? 1
+                            : -1;
                     } else {
                         return a.derived ? -1 : 1; // `a` should come before `b` if it's a derived node
                     }
@@ -158,12 +279,15 @@ function getTransformFuncForPhase<P extends TartanPhase>(
             };
         }) as any;
     } else if (phase === "finalizing") {
-        return ((node: FinalizedNode, parent?: FinalizedNode) => {
+        return ((
+            node: SerializedFinalizedNode,
+            parent?: SerializedFinalizedNode,
+        ) => {
             let value: string = "";
             value += parent
                 ? path.relative(parent.outputPath, node.outputPath)
                 : "[root]";
-            if (node.size)
+            if (node.size !== undefined)
                 value += ` - ${prettyBytes(node.size, { space: false })}`;
             value += ` (${node.type})`;
             if (node.derived) value += " (derived)";
@@ -172,7 +296,9 @@ function getTransformFuncForPhase<P extends TartanPhase>(
                 value,
                 children: node.children.toSorted((a, b) => {
                     if (a.derived === b.derived) {
-                        return basename(a.path) > basename(b.path) ? 1 : -1;
+                        return path.basename(a.path) > path.basename(b.path)
+                            ? 1
+                            : -1;
                     } else {
                         return a.derived ? -1 : 1; // `a` should come before `b` if it's a derived node
                     }
@@ -180,7 +306,10 @@ function getTransformFuncForPhase<P extends TartanPhase>(
             };
         }) as any;
     } else if (phase === "output") {
-        return ((node: OutputtedNode, parent?: OutputtedNode) => {
+        return ((
+            node: SerializedOutputtedNode,
+            parent?: SerializedOutputtedNode,
+        ) => {
             let value: string;
             if (node.size) {
                 const prettyOutputSize = prettyBytes(node.size, {
@@ -194,7 +323,9 @@ function getTransformFuncForPhase<P extends TartanPhase>(
                 value,
                 children: node.children.toSorted((a, b) => {
                     if (a.type === b.type) {
-                        return basename(a.path) > basename(b.path) ? 1 : -1;
+                        return path.basename(a.path) > path.basename(b.path)
+                            ? 1
+                            : -1;
                     } else {
                         return a.type === "file" ? -1 : 1; // files before directories
                     }
@@ -204,39 +335,4 @@ function getTransformFuncForPhase<P extends TartanPhase>(
     } else {
         throw "invalid phase";
     }
-}
-async function getTreeAfterPhase<P extends TartanPhase>(
-    phase: P,
-    config: TartanConfig,
-    baseLogger: Logger,
-): Promise<PhaseResult[P]> {
-    const node: ContextTreeNode = await loadContextTreeNode({
-        directory: config.sourceDirectory,
-        rootContext: config.rootContext,
-        baseLogger,
-    });
-    if (phase === "discovery") return node as any;
-
-    const processed: ProcessedNode = await processNode({
-        node,
-        rootContext: config.rootContext,
-        sourceDirectory: config.sourceDirectory,
-        baseLogger,
-    });
-    if (phase === "processing") return processed as any;
-
-    const resolved: ResolvedNode = resolveNode(processed);
-    if (phase === "resolving") return resolved as any;
-
-    const finalized: FinalizedNode = await finalizeNode({
-        node: resolved,
-        sourceDirectory: config.sourceDirectory,
-    });
-    if (phase === "finalizing") return finalized as any;
-
-    const outputted: OutputtedNode = await outputNode(
-        finalized,
-        config.outputDirectory,
-    );
-    return outputted as any;
 }
